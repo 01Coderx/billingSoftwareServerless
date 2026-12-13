@@ -1,7 +1,7 @@
 "use client";
 
 import Link from "next/link";
-import { useEffect, useMemo, useState } from "react";
+import { useEffect, useMemo, useRef, useState } from "react";
 import {
   AlertCircle,
   ArrowLeft,
@@ -130,6 +130,8 @@ export default function InvoiceForm({ mode, initialInvoice, onSaved }: Props) {
   const [loading, setLoading] = useState(true);
   const [saving, setSaving] = useState(false);
   const [error, setError] = useState("");
+
+  const submitLockRef = useRef(false);
 
   useEffect(() => {
     let active = true;
@@ -369,9 +371,14 @@ export default function InvoiceForm({ mode, initialInvoice, onSaved }: Props) {
     setLines((current) => current.filter((line) => line.product.id !== id));
   }
 
-  async function submit(event: React.FormEvent<HTMLFormElement>) {
-    event.preventDefault();
-    setError("");
+async function submit(event: React.FormEvent<HTMLFormElement>) {
+  event.preventDefault();
+
+  // Prevent multiple submissions
+  if (submitLockRef.current) return;
+
+  submitLockRef.current = true;
+  setError("");
 
     if (!lines.length) {
       setError("Add at least one product before saving this invoice.");
@@ -406,17 +413,20 @@ export default function InvoiceForm({ mode, initialInvoice, onSaved }: Props) {
     };
 
     setSaving(true);
-    try {
-      const invoice =
-        mode === "create"
-          ? await api.invoices.create(payload)
-          : await api.invoices.update(initialInvoice!.id, payload);
-      onSaved(invoice);
-    } catch (e) {
-      setError(e instanceof Error ? e.message : "Could not save invoice");
-    } finally {
-      setSaving(false);
-    }
+
+try {
+  const invoice =
+    mode === "create"
+      ? await api.invoices.create(payload)
+      : await api.invoices.update(initialInvoice!.id, payload);
+
+  onSaved(invoice);
+} catch (e) {
+  setError(e instanceof Error ? e.message : "Could not save invoice");
+} finally {
+  submitLockRef.current = false;
+  setSaving(false);
+}
   }
 
   if (loading) {
